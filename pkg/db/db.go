@@ -43,3 +43,13 @@ func GetPool() *pgxpool.Pool {
 	})
 	return Pool
 }
+
+// ResetPoolForTest closes the existing pool and resets the singleton
+// so subsequent tests can initialize a new pool with a new connection string.
+func ResetPoolForTest() {
+	if Pool != nil {
+		Pool.Close()
+		Pool = nil
+	}
+	once = sync.Once{}
+}

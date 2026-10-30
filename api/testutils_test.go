@@ -18,7 +18,7 @@ import (
 
 // setupMockJWKS generates a real ECDSA keypair, spins up a mock JWKS server,
 // overrides the environment variable, and returns the private key so we can sign test tokens.
-func SetupMockJWKS(t *testing.T) (*httptest.Server, *ecdsa.PrivateKey) {
+func setupMockJWKS(t *testing.T) (*httptest.Server, *ecdsa.PrivateKey) {
 	// 1. Generate a real P-256 ECDSA keypair (Matches Supabase's ES256)
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -62,7 +62,7 @@ func SetupMockJWKS(t *testing.T) (*httptest.Server, *ecdsa.PrivateKey) {
 }
 
 // generateMockJWT signs a real token using our test Private Key
-func GenerateMockJWT(privateKey *ecdsa.PrivateKey, userID string) string {
+func generateMockJWT(privateKey *ecdsa.PrivateKey, userID string) string {
 	claims := middleware.UserClaims{
 		Sub: userID,
 		RegisteredClaims: jwt.RegisteredClaims{
@@ -79,7 +79,7 @@ func GenerateMockJWT(privateKey *ecdsa.PrivateKey, userID string) string {
 }
 
 // withAuthHeader attaches the Bearer token instead of manually hacking the context
-func WithAuthHeader(r *http.Request, tokenString string) *http.Request {
+func withAuthHeader(r *http.Request, tokenString string) *http.Request {
 	r.Header.Set("Authorization", "Bearer "+tokenString)
 	return r
 }

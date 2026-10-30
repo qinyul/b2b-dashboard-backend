@@ -23,8 +23,8 @@ const mockCategoryID = "test-cat-1"
 
 func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 	ctx := context.Background()
-	_, privateKey := SetupMockJWKS(t)
-	testJWT := GenerateMockJWT(privateKey, mockUserID)
+	_, privateKey := setupMockJWKS(t)
+	testJWT := generateMockJWT(privateKey, mockUserID)
 
 	middleware.ResetJWKSForTest()
 	// ---------------------------------------------------------
@@ -62,7 +62,19 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 
 	// Inject the dynamic connection string into the environment so db.GetPool() picks it up
 	os.Setenv("DATABASE_URL", connStr)
+	db.ResetPoolForTest()
+
+	// Ping loop for Colima port mapping
 	pool := db.GetPool()
+	for attempts := 0; attempts < 10; attempts++ {
+		if err = pool.Ping(ctx); err == nil {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("Failed to ping database: %v", err)
+	}
 
 	// ---------------------------------------------------------
 	// 3. INITIALIZE SCHEMA & MOCK DATA (Because container is empty)
@@ -121,7 +133,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		}
 		body, _ := json.Marshal(payload)
 		req := httptest.NewRequest(http.MethodPost, "/api/transactions", bytes.NewBuffer(body))
-		req = WithAuthHeader(req, testJWT)
+		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
 		Handler(rr, req)
@@ -137,7 +149,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 
 	t.Run("Get Transaction", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/transactions?id="+createdTxID, nil)
-		req = WithAuthHeader(req, testJWT)
+		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
 		Handler(rr, req)
@@ -164,7 +176,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		}
 		body, _ := json.Marshal(payload)
 		req := httptest.NewRequest(http.MethodPut, "/api/transactions?id="+createdTxID, bytes.NewBuffer(body))
-		req = WithAuthHeader(req, testJWT)
+		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
 		Handler(rr, req)
@@ -182,7 +194,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 
 	t.Run("Soft Delete Transaction", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodDelete, "/api/transactions?id="+createdTxID, nil)
-		req = WithAuthHeader(req, testJWT)
+		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
 		Handler(rr, req)
@@ -194,7 +206,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 
 	t.Run("Verify Soft Delete (Should Return 404)", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/transactions?id="+createdTxID, nil)
-		req = WithAuthHeader(req, testJWT)
+		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
 		Handler(rr, req)
