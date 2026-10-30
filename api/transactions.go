@@ -9,15 +9,19 @@ import (
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/internal/service"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/db"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/domain"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/logger"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/middleware"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/response"
 )
 
 // The actual business logic for transactions
 func transactionLogic(w http.ResponseWriter, r *http.Request) {
+	log := logger.FromContext(r.Context())
+
 	// 1. Extract the authenticated user from the context
 	user, ok := r.Context().Value(middleware.UserContextKey).(*middleware.UserClaims)
 	if !ok {
+		log.Error("Unauthorized: Missing user context")
 		response.Error(w, http.StatusUnauthorized, "Failed to retrieve user context")
 		return
 	}
@@ -69,10 +73,6 @@ func transactionLogic(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
 			response.Error(w, http.StatusBadRequest, "Invalid JSON payload")
 			return
-		}
-
-		if tx.CategoryID == "" {
-			tx.CategoryID = "cat-other"
 		}
 
 		if err := svc.CreateTransaction(r.Context(), user.Sub, &tx); err != nil {
@@ -127,9 +127,12 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Wrap the core logic in the Auth middleware
-	authenticatedHandler := middleware.RequireAuth(transactionLogic)
+	chainedHandler := middleware.Chain(
+		transactionLogic,
+		middleware.TraceMiddleware,
+		middleware.RequestLogger,
+		middleware.RequireAuth,
+	)
 
-	// 3. Execute the chain
-	authenticatedHandler.ServeHTTP(w, r)
+	chainedHandler.ServeHTTP(w, r)
 }
