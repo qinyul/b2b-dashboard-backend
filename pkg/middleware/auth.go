@@ -27,6 +27,7 @@ type UserClaims struct {
 var (
 	jwks     keyfunc.Keyfunc
 	jwksOnce sync.Once
+	jwksErr  error
 )
 
 var ()
@@ -76,4 +77,12 @@ func RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 		ctx := context.WithValue(r.Context(), UserContextKey, claims)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	}
+}
+
+// ResetJWKSForTest allows the testing suite to reset the JWKS singleton
+// so it picks up the newly injected mock server URL.
+func ResetJWKSForTest() {
+	jwksOnce = sync.Once{}
+	jwks = nil
+	jwksErr = nil
 }

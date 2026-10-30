@@ -2,26 +2,16 @@ package handler
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"time"
+	"strconv"
 
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/internal/repository"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/internal/service"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/db"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/domain"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/middleware"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/response"
 )
-
-type Transaction struct {
-	ID           string    `json:"id"`
-	Date         string    `json:"date"` // YYYY-MM-DD
-	CategoryID   string    `json:"categoryId"`
-	CategoryName string    `json:"categoryName,omitempty"`
-	Type         string    `json:"type"`
-	Amount       int64     `json:"amount"`
-	Description  string    `json:"description"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"createdAt,omitempty"`
-}
 
 // The actual business logic for transactions
 func transactionLogic(w http.ResponseWriter, r *http.Request) {
@@ -33,93 +23,49 @@ func transactionLogic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pool := db.GetPool()
+	repo := repository.NewTransactionRepository(pool)
+	svc := service.NewTransactionService(repo)
 
-	// 2. Begin a Postgres transaction to scope the RLS variable securely
-	txDB, err := pool.Begin(r.Context())
-	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "Database connection error")
-		return
-	}
-	// Always rollback if uncommitted (e.g., panics or early returns)
-	defer txDB.Rollback(r.Context())
-
-	// 3. Set the user identity for Supabase RLS
-	// is_local = true means it only applies to this specific transaction block
-	claimsJSON := fmt.Sprintf(`{"sub": "%s"}`, user.Sub)
-	_, err = txDB.Exec(r.Context(), "SELECT set_config('request.jwt.claims', $1, true)", claimsJSON)
-	if err != nil {
-		response.Error(w, http.StatusInternalServerError, "Failed to set RLS context")
-		return
-	}
+	id := r.URL.Query().Get("id")
 
 	switch r.Method {
 	case http.MethodGet:
-		// Parse query parameters
-		search := r.URL.Query().Get("search")
-		txType := r.URL.Query().Get("type")
-		categoryID := r.URL.Query().Get("categoryId")
-
-		// Query execution (RLS ensures user only gets their own transactions)
-		query := `
-			SELECT t.id, t.date, t.category_id, c.name, t.type, t.amount, t.description, t.status 
-			FROM transactions t
-			LEFT JOIN categories c ON t.category_id = c.id
-			WHERE 1=1
-		`
-		args := []interface{}{}
-		argId := 1
-
-		if txType != "" && txType != "all" {
-			query += fmt.Sprintf(" AND t.type = $%d", argId)
-			args = append(args, txType)
-			argId++
-		}
-		if categoryID != "" && categoryID != "all" {
-			query += fmt.Sprintf(" AND t.category_id = $%d", argId)
-			args = append(args, categoryID)
-			argId++
-		}
-		if search != "" {
-			query += fmt.Sprintf(" AND t.description ILIKE $%d", argId)
-			args = append(args, "%"+search+"%")
-			argId++
+		if id != "" {
+			tx, err := svc.GetTransaction(r.Context(), user.Sub, id)
+			if err != nil {
+				response.Error(w, http.StatusNotFound, err.Error())
+				return
+			}
+			response.JSON(w, http.StatusOK, tx)
+			return
 		}
 
-		query += " ORDER BY t.date DESC, t.created_at DESC LIMIT 50"
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if page < 1 {
+			page = 1
+		}
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit < 1 {
+			limit = 50
+		}
 
-		rows, err := txDB.Query(r.Context(), query, args...)
+		filter := domain.TransactionFilter{
+			Search:     r.URL.Query().Get("search"),
+			Type:       r.URL.Query().Get("type"),
+			CategoryID: r.URL.Query().Get("categoryId"),
+			Page:       page,
+			Limit:      limit,
+		}
+
+		paginated, err := svc.GetTransactions(r.Context(), user.Sub, filter)
 		if err != nil {
 			response.Error(w, http.StatusInternalServerError, "Failed to query transactions")
 			return
 		}
-		defer rows.Close()
-
-		var txs []Transaction
-		for rows.Next() {
-			var tx Transaction
-			var date time.Time
-			var catName *string // Use pointer in case category name is null
-
-			if err := rows.Scan(&tx.ID, &date, &tx.CategoryID, &catName, &tx.Type, &tx.Amount, &tx.Description, &tx.Status); err != nil {
-				continue
-			}
-
-			if catName != nil {
-				tx.CategoryName = *catName
-			}
-			tx.Date = date.Format("2006-01-02")
-			txs = append(txs, tx)
-		}
-
-		if txs == nil {
-			txs = []Transaction{}
-		}
-
-		txDB.Commit(r.Context()) // Commit transaction
-		response.JSON(w, http.StatusOK, txs)
+		response.JSON(w, http.StatusOK, paginated.Data)
 
 	case http.MethodPost:
-		var tx Transaction
+		var tx domain.Transaction
 		if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
 			response.Error(w, http.StatusBadRequest, "Invalid JSON payload")
 			return
@@ -128,23 +74,46 @@ func transactionLogic(w http.ResponseWriter, r *http.Request) {
 		if tx.CategoryID == "" {
 			tx.CategoryID = "cat-other"
 		}
-		if tx.Status == "" {
-			tx.Status = "cleared"
-		}
 
-		// Insert execution. We MUST pass user.Sub to user_id because the schema enforces it.
-		query := `
-			INSERT INTO transactions (id, date, category_id, type, amount, description, status, user_id) 
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		`
-		_, err = txDB.Exec(r.Context(), query, tx.ID, tx.Date, tx.CategoryID, tx.Type, tx.Amount, tx.Description, tx.Status, user.Sub)
-		if err != nil {
+		if err := svc.CreateTransaction(r.Context(), user.Sub, &tx); err != nil {
 			response.Error(w, http.StatusInternalServerError, "Failed to insert transaction")
 			return
 		}
 
-		txDB.Commit(r.Context()) // Finalize insert
 		response.JSON(w, http.StatusCreated, tx)
+
+	case http.MethodPut:
+		if id == "" {
+			response.Error(w, http.StatusBadRequest, "Missing transaction ID")
+			return
+		}
+
+		var tx domain.Transaction
+		if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
+			response.Error(w, http.StatusBadRequest, "Invalid JSON payload")
+			return
+		}
+		tx.ID = id
+
+		if err := svc.UpdateTransaction(r.Context(), user.Sub, &tx); err != nil {
+			response.Error(w, http.StatusInternalServerError, "Failed to update transaction")
+			return
+		}
+
+		response.JSON(w, http.StatusOK, tx)
+
+	case http.MethodDelete:
+		if id == "" {
+			response.Error(w, http.StatusBadRequest, "Missing transaction ID")
+			return
+		}
+
+		if err := svc.DeleteTransaction(r.Context(), user.Sub, id); err != nil {
+			response.Error(w, http.StatusInternalServerError, "Failed to delete transaction")
+			return
+		}
+
+		response.JSON(w, http.StatusOK, map[string]string{"message": "Transaction deleted successfully"})
 
 	default:
 		response.Error(w, http.StatusMethodNotAllowed, "Method not allowed")
