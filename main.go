@@ -9,11 +9,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/joho/godotenv"
 	handler "github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/api"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/api/auth"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/db"
 )
 
 func main() {
+	if err := godotenv.Load(); err != nil {
+		log.Println("Note: .env file not found, relying on environment variables")
+	}
+
 	// 1. Initialize Database Pool
 	log.Println("Initializing database connection...")
 	pool := db.GetPool()
@@ -27,8 +33,8 @@ func main() {
 
 	// Map routes to your Vercel handlers
 	mux.HandleFunc("/api/transactions", handler.Handler)
-	// mux.HandleFunc("/api/categories", api.CategoriesHandler)
-	// mux.HandleFunc("/api/dashboard", api.DashboardHandler)
+	mux.HandleFunc("/api/auth/login", auth.LoginHandler)
+	mux.HandleFunc("/api/auth/register", auth.RegisterHandler)
 
 	// 3. Configure the HTTP Server
 	port := os.Getenv("PORT")
