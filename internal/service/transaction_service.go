@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/domain"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/internal/domain"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/logger"
 )
 

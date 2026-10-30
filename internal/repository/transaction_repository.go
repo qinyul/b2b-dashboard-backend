@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/domain"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/internal/domain"
 )
 
 type transactionRepository struct {
