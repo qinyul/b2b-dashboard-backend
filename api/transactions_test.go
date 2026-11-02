@@ -90,8 +90,15 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 			user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE
 		);
 
+		CREATE OR REPLACE FUNCTION public.generate_transaction_id()
+		RETURNS text
+		LANGUAGE sql
+		AS $$
+		  SELECT 'tx-' || replace(gen_random_uuid()::text, '-', '');
+		$$;
+
 		CREATE TABLE IF NOT EXISTS transactions (
-			id VARCHAR(50) PRIMARY KEY,
+			id VARCHAR(50) PRIMARY KEY DEFAULT public.generate_transaction_id(),
 			date DATE NOT NULL,
 			category_id VARCHAR(50) REFERENCES categories(id) ON DELETE SET NULL,
 			type VARCHAR(20) CHECK (type IN ('income', 'expense')) NOT NULL,
@@ -136,7 +143,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
-		Handler(rr, req)
+		TransactionHandler(rr, req)
 
 		if rr.Code != http.StatusCreated {
 			t.Fatalf("Expected status 201, got %d. Body: %s", rr.Code, rr.Body.String())
@@ -152,7 +159,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
-		Handler(rr, req)
+		TransactionHandler(rr, req)
 
 		if rr.Code != http.StatusOK {
 			t.Fatalf("Expected status 200, got %d", rr.Code)
@@ -179,7 +186,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
-		Handler(rr, req)
+		TransactionHandler(rr, req)
 
 		if rr.Code != http.StatusOK {
 			t.Fatalf("Expected status 200, got %d", rr.Code)
@@ -197,7 +204,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
-		Handler(rr, req)
+		TransactionHandler(rr, req)
 
 		if rr.Code != http.StatusOK {
 			t.Fatalf("Expected status 200, got %d", rr.Code)
@@ -209,7 +216,7 @@ func TestTransactionCRUD_WithTestContainers(t *testing.T) {
 		req = withAuthHeader(req, testJWT)
 
 		rr := httptest.NewRecorder()
-		Handler(rr, req)
+		TransactionHandler(rr, req)
 
 		if rr.Code != http.StatusNotFound {
 			t.Errorf("Expected status 404 for soft-deleted record, got %d", rr.Code)

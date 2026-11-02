@@ -165,11 +165,22 @@ func (r *transactionRepository) Create(ctx context.Context, userID string, tx *d
 		categoryID = &tx.CategoryID
 	}
 
-	query := `
-		INSERT INTO transactions (id, date, category_id, type, amount, description, status, user_id) 
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`
-	if _, err := txDB.Exec(ctx, query, tx.ID, tx.Date, categoryID, tx.Type, tx.Amount, tx.Description, tx.Status, userID); err != nil {
+	if tx.ID != "" {
+		query := `
+			INSERT INTO transactions (id, date, category_id, type, amount, description, status, user_id) 
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`
+		_, err = txDB.Exec(ctx, query, tx.ID, tx.Date, categoryID, tx.Type, tx.Amount, tx.Description, tx.Status, userID)
+	} else {
+		query := `
+			INSERT INTO transactions (date, category_id, type, amount, description, status, user_id) 
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			RETURNING id
+		`
+		err = txDB.QueryRow(ctx, query, tx.Date, categoryID, tx.Type, tx.Amount, tx.Description, tx.Status, userID).Scan(&tx.ID)
+	}
+
+	if err != nil {
 		return err
 	}
 

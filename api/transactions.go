@@ -122,7 +122,7 @@ func transactionLogic(w http.ResponseWriter, r *http.Request) {
 }
 
 // Handler is the Vercel entrypoint. We apply CORS, then Auth, then Logic.
-func Handler(w http.ResponseWriter, r *http.Request) {
+func TransactionHandler(w http.ResponseWriter, r *http.Request) {
 	// 1. Always allow preflight requests to pass immediately without Auth
 	if response.HandleOptions(w, r) {
 		return

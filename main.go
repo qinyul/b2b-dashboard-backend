@@ -32,7 +32,8 @@ func main() {
 	mux := http.NewServeMux()
 
 	// Map routes to your Vercel handlers
-	mux.HandleFunc("/api/transactions", handler.Handler)
+	mux.HandleFunc("/api/profile", handler.ProfileHandler)
+	mux.HandleFunc("/api/transactions", handler.TransactionHandler)
 	mux.HandleFunc("/api/auth/login", auth.LoginHandler)
 	mux.HandleFunc("/api/auth/register", auth.RegisterHandler)
 
