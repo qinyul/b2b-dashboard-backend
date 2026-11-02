@@ -160,11 +160,16 @@ func (r *transactionRepository) Create(ctx context.Context, userID string, tx *d
 		return err
 	}
 
+	var categoryID *string
+	if tx.CategoryID != "" {
+		categoryID = &tx.CategoryID
+	}
+
 	query := `
 		INSERT INTO transactions (id, date, category_id, type, amount, description, status, user_id) 
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 	`
-	if _, err := txDB.Exec(ctx, query, tx.ID, tx.Date, tx.CategoryID, tx.Type, tx.Amount, tx.Description, tx.Status, userID); err != nil {
+	if _, err := txDB.Exec(ctx, query, tx.ID, tx.Date, categoryID, tx.Type, tx.Amount, tx.Description, tx.Status, userID); err != nil {
 		return err
 	}
 
@@ -182,12 +187,17 @@ func (r *transactionRepository) Update(ctx context.Context, userID string, tx *d
 		return err
 	}
 
+	var categoryID *string
+	if tx.CategoryID != "" {
+		categoryID = &tx.CategoryID
+	}
+
 	query := `
 		UPDATE transactions 
 		SET date = $1, category_id = $2, type = $3, amount = $4, description = $5, status = $6
 		WHERE id = $7 AND user_id = $8 AND deleted_at IS NULL
 	`
-	cmd, err := txDB.Exec(ctx, query, tx.Date, tx.CategoryID, tx.Type, tx.Amount, tx.Description, tx.Status, tx.ID, userID)
+	cmd, err := txDB.Exec(ctx, query, tx.Date, categoryID, tx.Type, tx.Amount, tx.Description, tx.Status, tx.ID, userID)
 	if err != nil {
 		return err
 	}
