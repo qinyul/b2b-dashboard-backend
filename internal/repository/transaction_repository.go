@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/internal/domain"
+	"github.com/qinyul/cash-flow-engine/b2b-dashboard-backend/pkg/logger"
 )
 
 type transactionRepository struct {
@@ -22,9 +23,15 @@ func NewTransactionRepository(pool *pgxpool.Pool) domain.TransactionRepository {
 
 // setRLS applies the user context to the database transaction
 func setRLS(ctx context.Context, txDB pgx.Tx, userID string) error {
+	log := logger.FromContext(ctx)
+
 	claimsJSON := fmt.Sprintf(`{"sub": "%s"}`, userID)
 	_, err := txDB.Exec(ctx, "SELECT set_config('request.jwt.claims', $1, true)", claimsJSON)
-	return err
+	if err != nil {
+		log.Error("Failed to set RLS context", "error", err.Error())
+		return err
+	}
+	return nil
 }
 
 func (r *transactionRepository) FetchAll(ctx context.Context, userID string, filter domain.TransactionFilter) (*domain.PaginatedTransactions, error) {

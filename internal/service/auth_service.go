@@ -56,7 +56,7 @@ func (s *authService) doSupabaseRequest(ctx context.Context, method, endpoint st
 		} else if msgStr, ok := errResp["msg"].(string); ok {
 			msg = msgStr
 		}
-		return nil, fmt.Errorf(msg)
+		return nil, fmt.Errorf("%s", msg)
 	}
 
 	var authResp domain.AuthResponse
